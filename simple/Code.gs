@@ -29,6 +29,7 @@
  *      貼到下面的 SCHEDULE_URL
  *  13. 編輯器上方選 refreshSchedule → 執行，試算表會多一個「航班表」分頁；執行紀錄會顯示筆數
  *  14. 再執行一次 setupFlightTrigger → 之後每天凌晨 4 點自動更新班表
+ *      （更新失敗、或班表剩不到 7 天時，會用 LINE 通知老闆）
  *  15. 之後改程式碼要重新部署：部署 → 管理部署作業 → 編輯 → 版本選「新版本」
  * ─────────────────────────────────────────────────────
  */
@@ -237,9 +238,29 @@ function schedule_() {
 }
 function setupFlightTrigger() {
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'refreshSchedule').forEach(t => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('refreshSchedule').timeBased().everyDays(1).atHour(4).create();
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'dailyScheduleJob').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('dailyScheduleJob').timeBased().everyDays(1).atHour(4).inTimezone('Asia/Taipei').create();
   console.log('已設定每天凌晨 4 點更新班表');
 }
+// 每天凌晨 4 點自動跑：更新班表；失敗或班表快到期就 LINE 通知老闆
+function dailyScheduleJob() {
+  const props = PropertiesService.getScriptProperties();
+  try {
+    refreshSchedule();
+    props.deleteProperty('SCHEDULE_FAILS');
+  } catch (err) {
+    const fails = (+props.getProperty('SCHEDULE_FAILS') || 0) + 1;
+    props.setProperty('SCHEDULE_FAILS', String(fails));
+    if (fails === 1 || fails % 7 === 0) push_('⚠ 航班班表自動更新失敗（已連續 ' + fails + ' 天）\n舊班表仍可用，但請通知網站管理員檢查。\n原因：' + String(err.message || err).slice(0, 200));
+  }
+  // 班表剩不到 7 天就提醒（例如機場還沒公布新年度班表）
+  const to = props.getProperty('SCHEDULE_TO'), today = today_();
+  if (to && addDay_(today, 7) >= to && props.getProperty('SCHEDULE_WARNED') !== to) {
+    push_('ℹ 機場班表只到 ' + to + '，之後的預約暫時無法核對航班（仍可正常接單）。新班表公布後會自動接上。');
+    props.setProperty('SCHEDULE_WARNED', to);
+  }
+}
+
 function normFlight_(v) { return String(v || '').toUpperCase().replace(/[\s-]+/g, '').replace(/^([A-Z0-9]{2})0+(?=\d)/, '$1'); }
 function normTime_(v) { const m = /^(\d{1,2}):?(\d{2})/.exec(String(v).trim()); return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : ''; }
 function normDate_(v) { const m = /^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/.exec(v); return m ? m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2) : ''; }
