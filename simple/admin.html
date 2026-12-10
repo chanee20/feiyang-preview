@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>飛揚訂單後台</title>
+<meta name="claude:search" content="A mobile-first order management dashboard for a small airport-transfer fleet owner. Lists bookings as cards with date filters, status tabs and search; each order can be expanded to call the customer, assign a driver, set a confirmed price and change status. Clean white card app style with soft shadows, similar to a dispatch or delivery admin app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 老闆單手滑手機就能派車，資訊一眼看懂
+   IDEA: 派車 App 的訂單卡片列表
+   PICTURE: 訂單卡片清單本身，頂部是今日數字
+   COLOUR/TYPE: 淺灰底白卡片；紅色只用於「待確認」與主按鈕；Noto Sans TC
+   LAYOUT: 頂部統計 → 日期篩選 → 狀態分頁 → 卡片列表；寬螢幕兩欄 */
+:root{color-scheme:light dark;--bg:light-dark(#f3f4f6,#111214);--card:light-dark(#fff,#1b1c1f);--fill:light-dark(#f3f4f6,#26272b);--ink:light-dark(#1d1f23,#f2f2f3);--mute:light-dark(#8a8d94,#9b9ea6);--line:light-dark(#ebecef,#2c2d31);--red:#d6323a;--sh:0 6px 24px light-dark(rgba(20,24,40,.07),rgba(0,0,0,.4));--ok:#1f9d5c;--blue:#2f6fde}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--card);padding:12px max(4vw,14px);display:flex;align-items:center;gap:10px;box-shadow:0 1px 0 var(--line);position:sticky;top:0;z-index:5}
+.logo{display:flex;align-items:center;gap:10px}
+.logo i{font-style:normal;width:38px;height:38px;border-radius:12px;background:var(--red);color:#fff;display:grid;place-items:center;font-weight:700;font-size:18px}
+.logo b{font-size:17px}.logo small{display:block;color:var(--mute);font-size:12px;line-height:1.2}
+.ibtn{margin-inline-start:auto;min-height:40px;padding:0 14px;border-radius:99px;border:0;background:var(--fill);cursor:pointer;font-size:14px}
+.demo{max-width:1180px;margin:14px auto 0;padding:0 max(4vw,14px)}.demo span{display:block;background:var(--card);box-shadow:var(--sh);border-radius:14px;padding:10px 14px;font-size:14px;color:var(--mute)}
+</style>
+<header class="top">
+  <div class="logo"><i>飛</i><div><b>訂單後台</b><small id="upd">載入中…</small></div></div>
+  <button class="ibtn" id="refresh" type="button">↻ 重新整理</button>
+</header>
+<div class="demo" id="demoBar" hidden><span>示範資料：尚未連接後台，以下訂單是假的範例，改動不會存檔。</span></div>
+
+<style>
+.wrap{max-width:1180px;margin:0 auto;padding:18px max(4vw,14px) 60px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.stat{background:var(--card);border-radius:18px;padding:14px 16px;box-shadow:var(--sh)}
+.stat small{color:var(--mute);font-size:13px}.stat b{display:block;font-size:clamp(24px,4vw,30px);line-height:1.2;white-space:nowrap}
+.stat.hot b{color:var(--red)}
+.bar{display:flex;gap:8px;margin:18px 0 10px;overflow-x:auto;padding-bottom:4px}
+.chip{flex:none;min-height:40px;padding:0 16px;border-radius:99px;border:0;background:var(--card);box-shadow:var(--sh);cursor:pointer;font-size:14px;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--card)}
+.chip em{font-style:normal;opacity:.6;margin-inline-start:4px}
+.search{width:100%;min-height:46px;border:0;border-radius:14px;background:var(--card);box-shadow:var(--sh);padding:0 16px;font-size:16px;margin-bottom:14px}
+.search:focus{outline:2px solid var(--ink)}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<main class="wrap">
+  <section class="stats" id="stats"></section>
+  <div class="bar" id="dates" role="group" aria-label="日期"></div>
+  <div class="bar" id="tabs" role="group" aria-label="狀態" style="margin-top:0"></div>
+  <input class="search" id="q" type="search" placeholder="搜尋姓名、電話、航班、地址、訂單編號">
+
+<style>
+.list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.o{background:var(--card);border-radius:20px;box-shadow:var(--sh);padding:16px;display:flex;flex-direction:column;gap:10px}
+.oh{display:flex;align-items:flex-start;gap:12px}
+.when{flex:none;text-align:center;background:var(--fill);border-radius:14px;padding:6px 10px;min-width:64px}
+.when b{display:block;font-size:20px;line-height:1.2}.when small{font-size:12px;color:var(--mute);white-space:nowrap}
+.oh .t{flex:1}.oh .t b{font-size:16px}.oh .t div{font-size:13px;color:var(--mute)}
+.st{flex:none;font-size:12px;font-weight:700;border-radius:99px;padding:4px 10px;white-space:nowrap}
+.st.s0{background:color-mix(in srgb,var(--red) 12%,transparent);color:var(--red)}
+.st.s1{background:color-mix(in srgb,var(--blue) 12%,transparent);color:var(--blue)}
+.st.s2{background:color-mix(in srgb,var(--ok) 12%,transparent);color:var(--ok)}
+.st.s3{background:var(--fill);color:var(--mute)}
+.route{display:grid;grid-template-columns:14px minmax(0,1fr);gap:4px 10px;font-size:14px}
+.route i{width:10px;height:10px;border-radius:50%;border:2px solid var(--ink);margin-top:6px}
+.route i.e{background:var(--ink)}
+.meta{display:flex;flex-wrap:wrap;gap:6px}
+.meta span{font-size:13px;background:var(--fill);border-radius:99px;padding:3px 10px;white-space:nowrap}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.acts a,.acts button{flex:1;min-height:44px;border-radius:99px;border:0;background:var(--fill);text-decoration:none;display:grid;place-items:center;cursor:pointer;font-size:14px;font-weight:500;white-space:nowrap;padding:0 12px}
+.acts .pri{background:var(--red);color:#fff}
+.more{border-top:1px solid var(--line);padding-top:12px;display:grid;gap:10px}
+.more[hidden]{display:none}
+.more dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0;font-size:14px}
+.more dt{color:var(--mute)}.more dd{margin:0;overflow-wrap:anywhere}
+.f2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.f2 label{font-size:12px;color:var(--mute);display:block;margin-bottom:4px}
+.f2 input,.f2 select{width:100%;min-height:44px;border:1.5px solid transparent;border-radius:12px;background:var(--fill);padding:0 12px;font-size:16px}
+.f2 input:focus,.f2 select:focus{outline:0;border-color:var(--ink);background:var(--card)}
+.empty{grid-column:1/-1;text-align:center;color:var(--mute);padding:48px 0}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--card);padding:10px 18px;border-radius:99px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+@media(max-width:760px){.list{grid-template-columns:minmax(0,1fr)}}
+</style>
+  <section class="list" id="list"></section>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<style>
+.gate{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;padding:20px;z-index:10}
+.gate form{background:var(--card);border-radius:22px;box-shadow:var(--sh);padding:28px;width:min(360px,100%);text-align:center}
+.gate input{width:100%;min-height:50px;border:1.5px solid transparent;border-radius:14px;background:var(--fill);text-align:center;font-size:20px;letter-spacing:.3em;margin:14px 0}
+.gate button{width:100%;min-height:50px;border-radius:99px;border:0;background:var(--red);color:#fff;font-weight:700;font-size:16px;cursor:pointer}
+</style>
+<div class="gate" id="gate" hidden>
+  <form id="gateF">
+    <div class="logo" style="justify-content:center"><i>飛</i></div>
+    <h2 style="margin:12px 0 0;font-size:20px">老闆登入</h2>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="管理密碼" aria-label="管理密碼">
+    <button type="submit">進入後台</button>
+    <p id="gateErr" style="color:var(--red);font-size:14px;min-height:1em;margin:10px 0 0"></p>
+  </form>
+</div>
+
+<script>
+{
+/* ===== 設定 ===== */
+const CONFIG = { gasUrl: '' };   // 跟預約頁同一個 Apps Script 網址；空白＝示範資料
+const STATUS = ['待確認','已派車','已完成','已取消'];
+/* =============== */
+
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const addDays = n => { const d = new Date(); d.setDate(d.getDate()+n); return ymd(d); };
+const WD = '日一二三四五六';
+const money = n => (n === '' || n == null || isNaN(+n)) ? String(n || '') : 'NT$' + (+n).toLocaleString('zh-TW');
+let KEY = ''; try { KEY = sessionStorage.getItem('fy_key') || ''; } catch(e) {}
+const V = { date:'today', tab:'all', q:'', open:null };
+let ORDERS = [];
+
+function demoData(){
+  const t = addDays(0), m = addDays(1), y = addDays(-1), d2 = addDays(2);
+  return [
+    {oid:'FY'+t.slice(5).replace('-','')+'-A7K2', service:'機場送機', date:t, time:'05:30', airport:'桃園機場 第二航廈', flight:'BR198', region:'台北市', addr:'大安區復興南路一段 100 號', car:'休旅車', pax:3, bags:3, addons:'安全座椅', estimate:1500, name:'王小姐', phone:'0912-345-678', lineid:'wang123', note:'有一台嬰兒車', status:'待確認', driver:'', price:''},
+    {oid:'FY'+t.slice(5).replace('-','')+'-Q9M1', service:'機場接機', date:t, time:'14:20', airport:'桃園機場 第一航廈', flight:'CI101', region:'新北：林口／新莊／泰山／五股', addr:'林口區文化三路一段 200 號', car:'轎車', pax:2, bags:2, addons:'舉牌', estimate:1100, name:'陳先生', phone:'0922-111-222', lineid:'', note:'', status:'已派車', driver:'阿明 ABC-1234', price:1100},
+    {oid:'FY'+m.slice(5).replace('-','')+'-ZP3D', service:'高鐵接送', date:m, time:'08:10', dir:'前往高鐵桃園站', region:'桃園：中壢／平鎮／八德', addr:'中壢區中華路二段 50 號', car:'轎車', pax:1, bags:1, addons:'', estimate:800, name:'林小姐', phone:'0933-222-333', lineid:'', note:'', status:'待確認', driver:'', price:''},
+    {oid:'FY'+m.slice(5).replace('-','')+'-H2X8', service:'包車旅遊', date:m, time:'09:00', addr:'桃園區中正路 1 號', dest:'九份、十分老街', hours:'8 小時', car:'7–9 人座', pax:7, bags:0, addons:'', estimate:'專人報價', name:'張家', phone:'0955-666-777', lineid:'chang7', note:'有長輩，車速慢一點', status:'待確認', driver:'', price:''},
+    {oid:'FY'+d2.slice(5).replace('-','')+'-R5T0', service:'就醫回診', date:d2, time:'10:30', addr:'大園區中正東路 300 號', dest:'林口長庚，需要回程', car:'轎車', pax:2, bags:0, addons:'', estimate:'專人報價', name:'李伯伯', phone:'0966-888-999', lineid:'', note:'輪椅可折疊', status:'已派車', driver:'Eric 本人', price:900},
+    {oid:'FY'+y.slice(5).replace('-','')+'-K1L4', service:'機場接機', date:y, time:'22:40', airport:'桃園機場 第二航廈', flight:'JX801', region:'桃園：桃園區／龜山', addr:'龜山區文化一路 10 號', car:'休旅車', pax:4, bags:4, addons:'', estimate:1000, name:'黃先生', phone:'0977-000-111', lineid:'', note:'', status:'已完成', driver:'阿明 ABC-1234', price:1000}
+  ];
+}
+
+async function load(){
+  $('#upd').textContent = '載入中…';
+  if (!CONFIG.gasUrl) { if (!ORDERS.length) ORDERS = demoData(); return done(); }
+  try {
+    const r = await fetch(CONFIG.gasUrl + '?action=list&key=' + encodeURIComponent(KEY));
+    const j = await r.json();
+    if (!j.ok) { KEY = ''; try{sessionStorage.removeItem('fy_key')}catch(e){} $('#gate').hidden = false; $('#gateErr').textContent = '密碼錯誤'; return; }
+    ORDERS = j.orders; done();
+  } catch(e) { $('#upd').textContent = '連線失敗，請重新整理'; }
+}
+function done(){
+  const n = new Date();
+  $('#upd').textContent = `更新於 ${String(n.getHours()).padStart(2,'0')}:${String(n.getMinutes()).padStart(2,'0')}`;
+  render();
+}
+async function save(o, patch){
+  Object.assign(o, patch); render(); toast('已更新');
+  if (!CONFIG.gasUrl) return;
+  try {
+    await fetch(CONFIG.gasUrl, {method:'POST', mode:'no-cors', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({action:'update', key:KEY, oid:o.oid, ...patch})});
+  } catch(e) { toast('存檔失敗，請重新整理再試'); }
+}
+let tt; function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 1600); }
+
+const DATES = [['today','今天',() => addDays(0)],['tom','明天',() => addDays(1)],['week','7 天內',null],['all','全部',null]];
+function inDate(o){
+  const d = String(o.date).slice(0,10);
+  if (V.date === 'today') return d === addDays(0);
+  if (V.date === 'tom') return d === addDays(1);
+  if (V.date === 'week') return d >= addDays(0) && d <= addDays(6);
+  return true;
+}
+function render(){
+  const today = ORDERS.filter(o => String(o.date).slice(0,10) === addDays(0) && o.status !== '已取消');
+  const pend = ORDERS.filter(o => o.status === '待確認');
+  const tom = ORDERS.filter(o => String(o.date).slice(0,10) === addDays(1) && o.status !== '已取消');
+  const rev = today.reduce((t,o) => t + (+(o.price || o.estimate) || 0), 0);
+  $('#stats').innerHTML = [['今天趟數', today.length, ''], ['待確認', pend.length, pend.length ? 'hot' : ''], ['明天趟數', tom.length, ''], ['今天預估營收', money(rev) || 'NT$0', '']]
+    .map(s => `<div class="stat ${s[2]}"><small>${s[0]}</small><b>${esc(s[1])}</b></div>`).join('');
+
+  const base = ORDERS.filter(inDate);
+  $('#dates').innerHTML = DATES.map(d => `<button type="button" class="chip" data-d="${d[0]}" aria-pressed="${V.date===d[0]}">${d[0]==='today'||d[0]==='tom' ? `${d[1]} ${d[2]().slice(5).replace('-','/')}` : d[1]}</button>`).join('');
+  $('#tabs').innerHTML = [['all','全部'], ...STATUS.map(s => [s,s])].map(t => `<button type="button" class="chip" data-t="${t[0]}" aria-pressed="${V.tab===t[0]}">${t[1]}<em>${t[0]==='all' ? base.length : base.filter(o=>o.status===t[0]).length}</em></button>`).join('');
+
+  const q = V.q.trim().toLowerCase();
+  const list = base.filter(o => V.tab === 'all' || o.status === V.tab)
+    .filter(o => !q || [o.oid,o.name,o.phone,o.flight,o.addr,o.dest,o.lineid].join(' ').toLowerCase().includes(q))
+    .sort((a,b) => (String(a.date)+a.time).localeCompare(String(b.date)+b.time));
+  $('#list').innerHTML = list.length ? list.map(card).join('') : `<div class="empty">${ORDERS.length ? '這個條件下沒有訂單' : '還沒有任何訂單'}</div>`;
+}
+function card(o){
+  const si = STATUS.indexOf(o.status), d = new Date(String(o.date).slice(0,10) + 'T00:00');
+  const isAir = /機場/.test(o.service), toAir = o.service === '機場送機';
+  const from = toAir ? `${o.region||''} ${o.addr||''}` : (o.service === '機場接機' ? o.airport : (o.dir === '從高鐵桃園站出發' ? '高鐵桃園站' : o.addr));
+  const to = toAir ? o.airport : (o.service === '機場接機' ? `${o.region||''} ${o.addr||''}` : (o.service === '高鐵接送' ? (o.dir === '從高鐵桃園站出發' ? o.addr : '高鐵桃園站') : o.dest));
+  const tel = String(o.phone).replace(/\D/g,'');
+  const open = V.open === o.oid;
+  const det = [['訂單編號',o.oid],['航班',o.flight],['時數',o.hours],['加購',o.addons],['LINE ID',o.lineid],['備註',o.note],['系統試算',money(o.estimate)]].filter(x => x[1]);
+  return `<article class="o" data-oid="${esc(o.oid)}">
+    <div class="oh"><div class="when"><b>${esc(o.time)}</b><small>${d.getMonth()+1}/${d.getDate()}（${WD[d.getDay()]}）</small></div>
+      <div class="t"><b>${esc(o.name)}・${esc(o.service)}</b><div>${esc(o.car)}｜${esc(o.pax)} 人｜行李 ${esc(o.bags)}${isAir && o.flight ? '｜' + esc(o.flight) : ''}</div></div>
+      <span class="st s${si}">${esc(o.status)}</span></div>
+    <div class="route"><i></i><div>${esc(from)}</div><i class="e"></i><div>${esc(to)}</div></div>
+    <div class="meta">${o.driver ? `<span>司機 ${esc(o.driver)}</span>` : ''}<span>${o.price ? '確認 ' + esc(money(o.price)) : '試算 ' + esc(money(o.estimate))}</span>${o.note ? '<span>有備註</span>' : ''}</div>
+    <div class="acts"><a href="tel:${esc(tel)}">☎ 打給客人</a>${si === 0 ? `<button type="button" class="pri" data-act="confirm">確認派車</button>` : ''}<button type="button" data-act="toggle">${open ? '收合' : '詳細 / 編輯'}</button></div>
+    <div class="more" ${open ? '' : 'hidden'}>
+      <dl>${det.map(x => `<dt>${esc(x[0])}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl>
+      <div class="f2">
+        <div><label>狀態</label><select data-k="status">${STATUS.map(s => `<option ${s===o.status?'selected':''}>${s}</option>`).join('')}</select></div>
+        <div><label>確認金額</label><input data-k="price" inputmode="numeric" value="${esc(o.price)}" placeholder="例：1200"></div>
+        <div style="grid-column:1/-1"><label>司機／車牌</label><input data-k="driver" value="${esc(o.driver)}" placeholder="例：阿明 ABC-1234"></div>
+      </div>
+      <div class="acts"><button type="button" data-act="copy">複製給司機</button><button type="button" class="pri" data-act="save">儲存</button></div>
+    </div>
+  </article>`;
+}
+function driverText(o){
+  return [`【派車】${o.date} ${o.time}`, `${o.service}${o.flight ? '｜' + o.flight : ''}`, o.airport ? `機場：${o.airport}` : '', `地址：${o.region ? o.region + ' ' : ''}${o.addr}`, o.dest ? `目的地：${o.dest}` : '', `${o.car}｜${o.pax}人｜行李${o.bags}`, o.addons ? `加購：${o.addons}` : '', `客人：${o.name} ${o.phone}`, o.note ? `備註：${o.note}` : '', o.price ? `車資：${money(o.price)}` : ''].filter(Boolean).join('\n');
+}
+
+$('#dates').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (b) { V.date = b.dataset.d; render(); } });
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { V.tab = b.dataset.t; render(); } });
+$('#q').addEventListener('input', e => { V.q = e.target.value; render(); });
+$('#refresh').addEventListener('click', load);
+$('#list').addEventListener('click', async e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const el = b.closest('.o'), o = ORDERS.find(x => x.oid === el.dataset.oid); if (!o) return;
+  const act = b.dataset.act;
+  if (act === 'toggle') { V.open = V.open === o.oid ? null : o.oid; render(); }
+  else if (act === 'confirm') { V.open = o.oid; save(o, {status:'已派車'}); }
+  else if (act === 'save') {
+    const p = {}; el.querySelectorAll('[data-k]').forEach(i => p[i.dataset.k] = i.value.trim());
+    V.open = null; save(o, p);
+  }
+  else if (act === 'copy') {
+    try { await navigator.clipboard.writeText(driverText(o)); toast('已複製，貼到 LINE 傳給司機'); } catch(err) { toast('無法複製，請手動選取'); }
+  }
+});
+$('#gateF').addEventListener('submit', e => {
+  e.preventDefault(); KEY = $('#pin').value.trim(); if (!KEY) return;
+  try { sessionStorage.setItem('fy_key', KEY); } catch(err) {}
+  $('#gate').hidden = true; $('#gateErr').textContent = ''; load();
+});
+
+$('#demoBar').hidden = !!CONFIG.gasUrl;
+if (CONFIG.gasUrl && !KEY) $('#gate').hidden = false; else load();
+setInterval(() => { if (CONFIG.gasUrl && KEY && document.visibilityState === 'visible') load(); }, 120000);
+}
+</script>
+</body>
+</html>

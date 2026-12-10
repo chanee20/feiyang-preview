@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>飛揚接送線上預約</title>
+<meta name="claude:search" content="A mobile-first online booking page for an airport transfer and car-hire fleet. Customers pick a service such as airport pickup or drop-off, fill in time, address, car type and extras, see an instant fare estimate, then send the order to the operator via LINE. Looks like a clean step-by-step booking form with a sticky price summary, similar to taxi or shuttle reservation sites.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 乾淨、輕盈、像一個好用的叫車 App
+   IDEA: 手機 App 的服務卡片 + 圓形圖示
+   PICTURE: 表單本身就是主角，右側（手機在底部）即時試算
+   COLOUR/TYPE: 淺灰底、白卡片柔和陰影、紅色只用在主按鈕與選取；Noto Sans TC
+   LAYOUT: 步驟膠囊 → 單欄卡片表單 + 黏性摘要；600px 以下堆疊 */
+:root{color-scheme:light dark;--bg:light-dark(#f3f4f6,#111214);--card:light-dark(#fff,#1b1c1f);--fill:light-dark(#f3f4f6,#26272b);--ink:light-dark(#1d1f23,#f2f2f3);--mute:light-dark(#8a8d94,#9b9ea6);--line:light-dark(#ebecef,#2c2d31);--red:#d6323a;--sh:0 6px 24px light-dark(rgba(20,24,40,.07),rgba(0,0,0,.4));--ok:#1f9d5c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--card);padding:12px max(5vw,16px);display:flex;align-items:center;gap:12px;flex-wrap:wrap;box-shadow:0 1px 0 var(--line)}
+.logo{display:flex;align-items:center;gap:10px;line-height:1.25}
+.logo i{font-style:normal;width:40px;height:40px;border-radius:12px;background:var(--red);color:#fff;display:grid;place-items:center;font-weight:900;font-size:20px;flex:none}
+.logo b{font-size:17px;font-weight:700}.logo small{color:var(--mute);font-size:13px;display:block}
+.top .r{margin-inline-start:auto;display:flex;gap:8px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 16px;border-radius:99px;background:var(--fill);color:var(--ink);font-weight:500;text-decoration:none;font-size:15px;white-space:nowrap}
+.pill.g{background:#06c755;color:#fff}
+.demo{max-width:1180px;margin:16px auto 0;padding:0 max(4vw,14px)}.demo span{display:block;background:var(--card);box-shadow:var(--sh);border-radius:14px;padding:10px 14px;font-size:14px;color:var(--mute)}
+</style>
+<header class="top">
+  <div class="logo"><i>飛</i><div><b>飛揚小客車租賃</b><small>機場・高鐵・包車・就醫接送</small></div></div>
+  <div class="r">
+    <a class="pill" id="telLink" href="tel:0906088709">☎ 0906-088-709</a>
+    <a class="pill g" id="lineLink" href="https://line.me/R/ti/p/%40012xxuyb">LINE 詢問</a>
+  </div>
+</header>
+<div class="demo" id="demoBar" hidden><span>示範模式：尚未連接後台，送出後不會寫入試算表，也不會自動推播；可用完成頁的「用 LINE 傳送訂單」測試。價格為示意，需老闆提供正式價目表。</span></div>
+
+<style>
+.wrap{max-width:1180px;margin:0 auto;padding:24px max(4vw,14px) 120px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+h1{font-size:clamp(26px,4vw,34px);line-height:1.15;margin:0 0 4px;text-wrap:balance;font-weight:700}
+.sub{color:var(--mute);margin:0 0 18px}
+.steps{display:flex;gap:8px;margin:0 0 16px;list-style:none;padding:0;flex-wrap:wrap}
+.steps li{background:var(--card);border-radius:99px;padding:6px 14px 6px 6px;font-size:14px;color:var(--mute);display:flex;gap:8px;align-items:center;box-shadow:var(--sh)}
+.steps li i{font-style:normal;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--fill);font-size:12px;flex:none}
+.steps li.on{color:var(--ink);font-weight:700}.steps li.on i{background:var(--red);color:#fff}
+.steps li.done i{background:var(--ink);color:var(--card)}
+.card{background:var(--card);border-radius:22px;padding:clamp(18px,3vw,28px);box-shadow:var(--sh)}
+.card h2{font-size:18px;margin:0 0 16px;font-weight:700}
+.svc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.svc button,.cars button{border:0;background:var(--card);border-radius:18px;padding:18px 12px;text-align:center;cursor:pointer;box-shadow:0 0 0 1px var(--line);transition:box-shadow .15s,transform .15s}
+.svc button:hover,.cars button:hover{transform:translateY(-1px);box-shadow:0 0 0 1px var(--line),var(--sh)}
+.svc .ic{width:56px;height:56px;border-radius:50%;background:var(--fill);display:grid;place-items:center;margin:0 auto 10px;color:var(--ink)}
+.svc .ic svg{width:26px;height:26px}
+.svc button b{display:block;font-size:16px;font-weight:700}.svc button span{font-size:13px;color:var(--mute)}
+.svc button[aria-pressed=true],.cars button[aria-pressed=true]{box-shadow:0 0 0 2px var(--red),var(--sh)}
+.svc button[aria-pressed=true] .ic{color:var(--red)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.full{grid-column:1/-1}
+label{display:block;font-size:13px;color:var(--mute);margin-bottom:6px}
+label .req{color:var(--red)}
+input,select,textarea{width:100%;min-height:48px;border:1.5px solid transparent;border-radius:14px;background:var(--fill);padding:10px 14px;font-size:16px}
+textarea{min-height:88px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--ink);background:var(--card)}
+button:focus-visible,a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.cars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.cars button{text-align:start;padding:14px 16px}
+.cars button b{display:block;font-weight:700}.cars button span{font-size:13px;color:var(--mute)}
+.addon{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-top:1px solid var(--line)}
+.addon:first-child{border-top:0}
+.addon small{color:var(--mute)}
+.qty{display:flex;align-items:center;gap:6px;background:var(--fill);border-radius:99px;padding:4px}
+.qty button{width:36px;height:36px;border-radius:50%;border:0;background:var(--card);font-size:18px;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.qty output{width:24px;text-align:center;font-weight:700}
+.chk{width:22px;height:22px;min-height:0;accent-color:var(--red)}
+.sec{margin-top:24px}.sec h3{font-size:15px;margin:0 0 10px;font-weight:700}
+.nav{display:flex;justify-content:space-between;gap:10px;margin-top:24px}
+.btn{min-height:52px;padding:0 28px;border-radius:99px;border:0;background:var(--red);color:#fff;font-weight:700;font-size:16px;cursor:pointer;box-shadow:0 6px 16px rgba(214,50,58,.25)}
+.btn.ghost{background:var(--fill);color:var(--ink);box-shadow:none}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.err{color:var(--red);font-size:14px;margin-top:10px;min-height:1em}
+.hp{position:absolute;left:-9999px}
+@media(max-width:860px){.wrap{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.svc{grid-template-columns:repeat(2,minmax(0,1fr))}.cars{grid-template-columns:minmax(0,1fr)}.grid{grid-template-columns:minmax(0,1fr)}.steps li:not(.on) span{display:none}.steps li:not(.on){padding-right:6px}.logo small{display:none}.top .pill:not(.g){display:none}}
+</style>
+<main class="wrap">
+<section>
+  <h1>線上預約接送</h1>
+  <p class="sub">填完即時試算，送出後老闆會直接在 LINE 收到訂單並與您確認。</p>
+  <ol class="steps" id="steps">
+    <li><i>1</i><span>選擇服務</span></li><li><i>2</i><span>行程與車型</span></li><li><i>3</i><span>聯絡資料</span></li><li><i>4</i><span>確認送出</span></li>
+  </ol>
+
+  <form id="f" class="card" novalidate>
+    <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <div data-step="1">
+      <h2>1. 選擇服務</h2>
+      <div class="svc" id="svc"></div>
+    </div>
+
+    <div data-step="2" hidden>
+      <h2 id="s2t">2. 行程與車型</h2>
+      <div class="grid" id="tripFields"></div>
+      <div class="sec"><h3>車型 <span class="req" style="color:var(--red)">*</span></h3><div class="cars" id="cars"></div></div>
+      <div class="sec grid">
+        <div><label for="pax">乘車人數 <span class="req">*</span></label><select id="pax" name="pax"></select></div>
+        <div><label for="bags">行李（28 吋計）<span class="req">*</span></label><select id="bags" name="bags"></select></div>
+      </div>
+      <div class="sec"><h3>加購</h3><div id="addons"></div></div>
+    </div>
+
+    <div data-step="3" hidden>
+      <h2>3. 聯絡資料</h2>
+      <div class="grid">
+        <div><label for="name">姓名 <span class="req">*</span></label><input id="name" name="name" autocomplete="name"></div>
+        <div><label for="phone">手機 <span class="req">*</span></label><input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="09xx-xxx-xxx"></div>
+        <div class="full"><label for="lineid">LINE ID（選填，方便確認）</label><input id="lineid" name="lineid"></div>
+        <div class="full"><label for="note">備註</label><textarea id="note" name="note" placeholder="例：有一台嬰兒車、需要在 7-11 停一下"></textarea></div>
+      </div>
+    </div>
+
+    <div data-step="4" hidden>
+      <h2>4. 確認送出</h2>
+      <pre id="preview" style="white-space:pre-wrap;background:var(--fill);border-radius:16px;padding:14px;font:15px/1.7 inherit;margin:0"></pre>
+      <p class="sub" style="margin-top:12px;font-size:14px">試算為預估價格，最終金額以老闆確認為準。24 小時內急件請直接電話或 LINE 聯繫。</p>
+    </div>
+
+    <div data-step="5" hidden style="text-align:center">
+      <div style="width:72px;height:72px;margin:0 auto;border-radius:50%;background:var(--fill);display:grid;place-items:center;font-size:34px;color:var(--ok)">✓</div>
+      <h2 style="font-size:24px;margin:10px 0 4px">預約已送出</h2>
+      <p>訂單編號 <b id="oid"></b></p>
+      <p class="sub" id="doneMsg">老闆已在 LINE 收到通知，會盡快與您確認。</p>
+      <p><a class="pill g" id="oaSend" style="min-height:50px;font-size:17px" href="#">用 LINE 傳送訂單給老闆</a></p>
+      <p class="sub" style="font-size:14px">按下後會開啟 LINE 並帶入訂單內容，按「傳送」即可。也可來電 <span id="telTxt">0906-088-709</span>。</p>
+      <button type="button" class="btn ghost" id="again">再預約一筆</button>
+    </div>
+
+    <div class="err" id="err" role="alert"></div>
+    <div class="nav" id="nav">
+      <button type="button" class="btn ghost" id="back" hidden>上一步</button>
+      <button type="button" class="btn" id="next" style="margin-inline-start:auto">下一步</button>
+    </div>
+  </form>
+</section>
+
+<style>
+.sum{position:sticky;top:16px}
+.sum dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;margin:0;font-size:14px}
+.sum dt{color:var(--mute);white-space:nowrap}.sum dd{margin:0;text-align:end;overflow-wrap:anywhere}
+.price{margin-top:14px;padding-top:14px;border-top:1px dashed var(--line)}
+.price .row{display:flex;justify-content:space-between;font-size:14px;color:var(--mute)}
+.price .tot{display:flex;justify-content:space-between;align-items:baseline;margin-top:8px}
+.price .tot b{font-size:clamp(28px,4vw,34px);white-space:nowrap}
+.mbar{display:none}
+@media(max-width:860px){.sum{display:none}.mbar{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px max(4vw,14px) calc(10px + env(safe-area-inset-bottom));align-items:center;justify-content:space-between;z-index:5}
+.mbar{box-shadow:0 -6px 24px rgba(20,24,40,.08);border-top:0}.mbar b{font-size:22px}}
+</style>
+<aside class="card sum" aria-label="預約摘要">
+  <h2>預約摘要</h2>
+  <dl id="sumList"><dt>服務</dt><dd>尚未選擇</dd></dl>
+  <div class="price" id="priceBox"></div>
+  <p style="font-size:13px;color:var(--mute);margin:12px 0 0">價格為示意試算，最終以老闆確認為準。</p>
+</aside>
+</main>
+<div class="mbar" id="mbar"><span>預估車資</span><b id="mtot">—</b></div>
+
+<script>
+{
+/* ===== 老闆要改的設定都在這裡 ===== */
+const CONFIG = {
+  lineId: '@012xxuyb',          // 官方帳號 LINE ID（名片上的）
+  phone: '0906-088-709',
+  gasUrl: '',                   // 部署 Google Apps Script 後貼上網址；空白＝示範模式
+  nightFee: 200,                // 夜間加價（23:00–05:59）
+  nightFrom: 23, nightTo: 6
+};
+// 車型：價格欄位順序對應 REGIONS 的 p 陣列
+const CARS = [
+  {id:'sedan', n:'轎車', d:'1–4 人・2 件行李', max:4, bags:2},
+  {id:'suv',   n:'休旅車', d:'1–5 人・3 件行李', max:5, bags:3},
+  {id:'van',   n:'7–9 人座', d:'1–9 人・7 件行李', max:9, bags:7}
+];
+// ⚠ 示意價格，需換成老闆正式價目（轎車, 休旅, 9人座）；null = 專人報價
+const REGIONS = [
+  {n:'桃園：大園／蘆竹', p:[500,600,900]},
+  {n:'桃園：桃園區／龜山', p:[700,800,1100]},
+  {n:'桃園：中壢／平鎮／八德', p:[800,900,1200]},
+  {n:'桃園：楊梅／龍潭／大溪', p:[1000,1100,1400]},
+  {n:'新北：林口／新莊／泰山／五股', p:[900,1000,1300]},
+  {n:'新北：板橋／三重／中和／永和／土城', p:[1100,1200,1500]},
+  {n:'新北：新店／汐止／淡水', p:[1300,1400,1800]},
+  {n:'台北市', p:[1200,1300,1700]},
+  {n:'基隆', p:[1700,1800,2300]},
+  {n:'新竹市／竹北', p:[1500,1600,2100]},
+  {n:'其他地區（專人報價）', p:null}
+];
+const AIRPORTS = ['桃園機場 第一航廈','桃園機場 第二航廈','松山機場（專人報價）'];
+const SERVICES = [
+  {id:'pick', n:'機場接機', d:'機場 → 目的地', priced:true, ic:'<path d="M2 20h20"/><path d="M3.5 12.5l2.5-.5 3 3 9.5-2.5c1-.3 1.6-1.3 1.3-2.3-.3-1-1.3-1.6-2.3-1.3L14 10 8 5.5 6 6l3.5 5-3.5 1-2-1.5-1 .5z"/>'},
+  {id:'drop', n:'機場送機', d:'出發地 → 機場', priced:true, ic:'<path d="M2 20h20"/><path d="M4 15l2 1 4-1.5L8 9l2-.5 5 4 4.5-1.7c1-.4 2 .1 2.4 1 .3 1-.2 2-1.2 2.3L6.5 18 3 15.5z"/>'},
+  {id:'hsr',  n:'高鐵接送', d:'桃園高鐵站', priced:true, ic:'<rect x="5" y="3" width="14" height="14" rx="4"/><path d="M5 11h14M9 21l-2 0 2-4M15 21h2l-2-4"/><circle cx="9" cy="14" r=".6"/><circle cx="15" cy="14" r=".6"/>'},
+  {id:'med',  n:'就醫回診', d:'醫院往返接送', priced:false, ic:'<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 8v8M8 12h8"/>'},
+  {id:'tour', n:'包車旅遊', d:'一日遊／景點規劃', priced:false, ic:'<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>'},
+  {id:'city', n:'市區接駁', d:'外拍、企業用車等', priced:false, ic:'<path d="M5 16l1.5-5.5A2 2 0 0 1 8.4 9h7.2a2 2 0 0 1 1.9 1.5L19 16"/><rect x="3" y="15" width="18" height="4" rx="1.5"/><circle cx="7.5" cy="19.5" r="1.5"/><circle cx="16.5" cy="19.5" r="1.5"/>'}
+];
+const ADDONS = [
+  {id:'sign', n:'舉牌服務', d:'接機適用', fee:200, type:'chk', only:['pick']},
+  {id:'stop', n:'同區加停一點', d:'每點', fee:100, type:'qty', max:3},
+  {id:'seat', n:'兒童安全座椅', d:'每張', fee:200, type:'qty', max:3},
+  {id:'boost',n:'增高墊', d:'每張', fee:200, type:'qty', max:3}
+];
+/* ================================== */
+
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = n => 'NT$' + n.toLocaleString('zh-TW');
+const S = {step:1, svc:null, car:'sedan', add:{}, f:{}};
+const encLine = encodeURIComponent(CONFIG.lineId);
+$('#lineLink').href = 'https://line.me/R/ti/p/' + encLine;
+$('#telLink').href = 'tel:' + CONFIG.phone.replace(/\D/g,'');
+$('#telLink').textContent = '☎ ' + CONFIG.phone;
+$('#telTxt').textContent = CONFIG.phone;
+$('#demoBar').hidden = !!CONFIG.gasUrl;
+
+$('#svc').innerHTML = SERVICES.map(s => `<button type="button" data-id="${s.id}" aria-pressed="false"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${s.ic}</svg></div><b>${s.n}</b><span>${s.d}</span></button>`).join('');
+$('#svc').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  S.svc = b.dataset.id; S.f = {}; S.add = {};
+  [...$('#svc').children].forEach(x => x.setAttribute('aria-pressed', x === b));
+  buildTrip(); go(2);
+});
+
+const today = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; })();
+const regionOpts = '<option value="">請選擇地區</option>' + REGIONS.map((r,i) => `<option value="${i}">${r.n}</option>`).join('');
+const fld = (id, label, html, req=true, full=false) => `<div class="${full?'full':''}"><label for="${id}">${label}${req?' <span class="req">*</span>':''}</label>${html}</div>`;
+const inp = (id, type='text', ph='') => `<input id="${id}" name="${id}" type="${type}" placeholder="${ph}" ${type==='date'?`min="${today}"`:''}>`;
+
+function buildTrip(){
+  const s = S.svc; let h = '';
+  const dt = (lab) => fld('date', lab + '日期', inp('date','date')) + fld('time', lab + '時間', inp('time','time'));
+  if (s === 'pick') h = fld('airport','抵達機場',`<select id="airport" name="airport">${AIRPORTS.map(a=>`<option>${a}</option>`).join('')}</select>`) + fld('flight','航班編號',inp('flight','text','例：BR198')) + dt('航班抵達') + fld('region','下車地區',`<select id="region" name="region">${regionOpts}</select>`) + fld('addr','下車地址',inp('addr','text','路名門牌或飯店名稱'));
+  else if (s === 'drop') h = fld('region','上車地區',`<select id="region" name="region">${regionOpts}</select>`) + fld('addr','上車地址',inp('addr','text','路名門牌')) + dt('上車') + fld('airport','前往機場',`<select id="airport" name="airport">${AIRPORTS.map(a=>`<option>${a}</option>`).join('')}</select>`) + fld('flight','航班編號',inp('flight','text','選填'),false);
+  else if (s === 'hsr') h = fld('dir','方向',`<select id="dir" name="dir"><option>前往高鐵桃園站</option><option>從高鐵桃園站出發</option></select>`) + fld('region','地區',`<select id="region" name="region">${regionOpts}</select>`) + fld('addr','地址',inp('addr','text','路名門牌'),true,true) + dt('用車');
+  else {
+    h = fld('addr','上車地址',inp('addr','text','路名門牌'),true,true) + fld('dest', s==='tour'?'想去的地方／行程':'目的地', inp('dest','text', s==='med'?'醫院名稱，是否需要回程':'例：九份、十分'),true,true) + dt('用車');
+    if (s === 'tour') h += fld('hours','包車時數',`<select id="hours" name="hours"><option>4 小時</option><option>8 小時</option><option>10 小時</option><option>多日（備註說明）</option></select>`);
+  }
+  $('#tripFields').innerHTML = h;
+  $('#s2t').textContent = '2. ' + SERVICES.find(x=>x.id===s).n + '資料';
+  buildCars(); buildAddons(); render();
+}
+function buildCars(){
+  $('#cars').innerHTML = CARS.map(c => `<button type="button" data-id="${c.id}" aria-pressed="${c.id===S.car}"><b>${c.n}</b><span>${c.d}</span></button>`).join('');
+  const c = CARS.find(x=>x.id===S.car);
+  const keep = (sel, n, unit, start) => { const v = $(sel).value; $(sel).innerHTML = `<option value="">請選擇</option>` + Array.from({length:n-start+1},(_,i)=>`<option value="${i+start}">${i+start} ${unit}</option>`).join(''); if (v && +v <= n) $(sel).value = v; };
+  keep('#pax', c.max, '人', 1); keep('#bags', c.bags, '件', 0);
+}
+$('#cars').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.car = b.dataset.id; buildCars(); render(); });
+function buildAddons(){
+  $('#addons').innerHTML = ADDONS.filter(a => !a.only || a.only.includes(S.svc)).map(a => `<div class="addon"><div><b>${a.n}</b><br><small>${a.d} +${money(a.fee)}</small></div>${a.type==='chk' ? `<input type="checkbox" class="chk" data-a="${a.id}" aria-label="${a.n}" ${S.add[a.id]?'checked':''}>` : `<div class="qty"><button type="button" data-a="${a.id}" data-d="-1" aria-label="減少${a.n}">−</button><output>${S.add[a.id]||0}</output><button type="button" data-a="${a.id}" data-d="1" aria-label="增加${a.n}">+</button></div>`}</div>`).join('');
+}
+$('#addons').addEventListener('click', e => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const a = ADDONS.find(x=>x.id===b.dataset.a); S.add[a.id] = Math.max(0, Math.min(a.max, (S.add[a.id]||0) + +b.dataset.d));
+  b.parentElement.querySelector('output').textContent = S.add[a.id]; render();
+});
+$('#addons').addEventListener('change', e => { if (e.target.dataset.a) { S.add[e.target.dataset.a] = e.target.checked ? 1 : 0; render(); } });
+$('#f').addEventListener('input', e => { if (e.target.name) { S.f[e.target.name] = e.target.value; render(); } });
+
+function calc(){
+  const svc = SERVICES.find(x=>x.id===S.svc); if (!svc) return null;
+  const lines = []; let quote = !svc.priced;
+  const ci = CARS.findIndex(x=>x.id===S.car);
+  if (!quote) {
+    if ((S.f.airport||'').includes('松山')) quote = true;
+    const r = REGIONS[S.f.region];
+    if (!r) return {pending:true};
+    if (!r.p) quote = true; else lines.push([`${r.n}・${CARS[ci].n}`, r.p[ci]]);
+  }
+  const h = S.f.time ? +S.f.time.split(':')[0] : null;
+  if (h !== null && (h >= CONFIG.nightFrom || h < CONFIG.nightTo)) lines.push(['夜間加價', CONFIG.nightFee]);
+  ADDONS.forEach(a => { const q = S.add[a.id]||0; if (q && (!a.only || a.only.includes(S.svc))) lines.push([a.n + (a.type==='qty' ? ` ×${q}` : ''), a.fee*q]); });
+  return {quote, lines, total: lines.reduce((t,l)=>t+l[1],0)};
+}
+function render(){
+  const svc = SERVICES.find(x=>x.id===S.svc), f = S.f, car = CARS.find(x=>x.id===S.car);
+  const rows = [['服務', svc ? svc.n : '尚未選擇']];
+  if (svc) {
+    if (f.date || f.time) rows.push(['時間', `${f.date||''} ${f.time||''}`]);
+    if (f.airport) rows.push(['機場', f.airport]);
+    if (f.flight) rows.push(['航班', f.flight]);
+    if (f.dir) rows.push(['方向', f.dir]);
+    if (REGIONS[f.region]) rows.push(['地區', REGIONS[f.region].n]);
+    if (f.addr) rows.push(['地址', f.addr]);
+    if (f.dest) rows.push(['目的地', f.dest]);
+    if (f.hours) rows.push(['時數', f.hours]);
+    rows.push(['車型', car.n]);
+    if (f.pax) rows.push(['人數', f.pax + ' 人']);
+    if (f.bags) rows.push(['行李', f.bags + ' 件']);
+  }
+  $('#sumList').innerHTML = rows.map(r => `<dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd>`).join('');
+  const c = calc(); let box = '', m = '—';
+  if (c && !c.pending) {
+    box = c.lines.map(l => `<div class="row"><span>${esc(l[0])}</span><span>+${money(l[1])}</span></div>`).join('');
+    if (c.quote) { box += `<div class="tot"><span>預估車資</span><b style="font-size:22px">專人報價</b></div>`; m = '專人報價'; }
+    else { box += `<div class="tot"><span>預估車資</span><b>${money(c.total)}</b></div>`; m = money(c.total); }
+  } else if (svc) box = `<p style="font-size:14px;color:var(--mute);margin:0">選擇地區後顯示試算</p>`;
+  $('#priceBox').innerHTML = box; $('#mtot').textContent = m;
+}
+
+function need(){
+  const ids = {2:[...$('#tripFields').querySelectorAll('input,select')].filter(el => el.closest('div').querySelector('.req')).map(el=>el.id).concat(['pax','bags']), 3:['name','phone']}[S.step] || [];
+  for (const id of ids) { const el = document.getElementById(id); if (!el.value.trim()) { el.focus(); return '請填寫「' + el.closest('div').querySelector('label').textContent.replace('*','').trim() + '」'; } }
+  if (S.step === 2 && S.f.date && S.f.time) { const t = new Date(S.f.date + 'T' + S.f.time); if (t < new Date()) return '用車時間已經過去了，請重新選擇'; }
+  if (S.step === 3 && !/^09\d{2}-?\d{3}-?\d{3}$/.test(S.f.phone.trim())) { $('#phone').focus(); return '手機格式請填 09 開頭 10 碼'; }
+  return '';
+}
+function orderText(id){
+  const svc = SERVICES.find(x=>x.id===S.svc), f = S.f, car = CARS.find(x=>x.id===S.car), c = calc();
+  const add = ADDONS.filter(a => S.add[a.id]).map(a => a.n + (a.type==='qty' ? '×' + S.add[a.id] : '')).join('、') || '無';
+  const L = [`【飛揚新訂單】${id}`, `服務：${svc.n}`, `時間：${f.date} ${f.time}`];
+  if (f.airport) L.push(`機場：${f.airport}`); if (f.flight) L.push(`航班：${f.flight}`); if (f.dir) L.push(`方向：${f.dir}`);
+  if (REGIONS[f.region]) L.push(`地區：${REGIONS[f.region].n}`);
+  L.push(`地址：${f.addr}`); if (f.dest) L.push(`目的地：${f.dest}`); if (f.hours) L.push(`時數：${f.hours}`);
+  L.push(`車型：${car.n}｜${f.pax}人｜行李${f.bags}件`, `加購：${add}`, `試算：${c.quote ? '專人報價' : money(c.total)}`, `姓名：${f.name}`, `電話：${f.phone}`);
+  if (f.lineid) L.push(`LINE：${f.lineid}`); if (f.note) L.push(`備註：${f.note}`);
+  return L.join('\n');
+}
+function go(n){
+  S.step = n;
+  document.querySelectorAll('[data-step]').forEach(el => el.hidden = +el.dataset.step !== n);
+  [...$('#steps').children].forEach((li,i) => { li.className = i+1 === n ? 'on' : (i+1 < n ? 'done' : ''); });
+  $('#back').hidden = n === 1 || n === 5; $('#nav').hidden = n === 5;
+  $('#next').hidden = n === 1; $('#next').textContent = n === 4 ? '確認送出' : '下一步';
+  $('#err').textContent = '';
+  if (n === 4) { S.oid = 'FY' + today.slice(5).replace('-','') + '-' + Math.random().toString(36).slice(2,6).toUpperCase(); $('#preview').textContent = orderText(S.oid); }
+  $('#f').scrollIntoView({behavior:'smooth', block:'start'});
+}
+$('#back').addEventListener('click', () => go(S.step - 1));
+$('#next').addEventListener('click', async () => {
+  const m = need(); if (m) { $('#err').textContent = m; return; }
+  if (S.step < 4) return go(S.step + 1);
+  if ($('#f').website.value) return; // 機器人
+  const text = orderText(S.oid), c = calc();
+  $('#next').disabled = true; $('#next').textContent = '送出中…';
+  let sent = false;
+  if (CONFIG.gasUrl) {
+    try {
+      await fetch(CONFIG.gasUrl, {method:'POST', mode:'no-cors', headers:{'Content-Type':'text/plain;charset=utf-8'},
+        body: JSON.stringify({oid:S.oid, service:SERVICES.find(x=>x.id===S.svc).n, ...S.f, region: REGIONS[S.f.region]?.n || '', car: CARS.find(x=>x.id===S.car).n, addons: S.add, estimate: c.quote ? '專人報價' : c.total, text})});
+      sent = true;
+    } catch (e) { sent = false; }
+  }
+  $('#next').disabled = false;
+  $('#oid').textContent = S.oid;
+  $('#doneMsg').textContent = sent ? '老闆已在 LINE 收到通知，會盡快與您確認。' : '請按下方按鈕，用 LINE 把訂單傳給老闆完成預約。';
+  $('#oaSend').href = 'https://line.me/R/oaMessage/' + encLine + '/?' + encodeURIComponent(text);
+  go(5);
+});
+$('#again').addEventListener('click', () => { S.svc = null; S.f = {}; S.add = {}; $('#f').reset(); [...$('#svc').children].forEach(x => x.setAttribute('aria-pressed', false)); render(); go(1); });
+render(); go(1); window.scrollTo(0,0);
+}
+</script>
+</body>
+</html>
