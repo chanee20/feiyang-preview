@@ -168,13 +168,13 @@ function refreshSchedule() {
   if (txt.indexOf('�') >= 0) txt = res.getContentText('Big5');
   const out = [];
   Utilities.parseCsv(txt).forEach(row => { const r = parseScheduleRow_(row); if (r) out.push(r); });
-  if (out.length < 100) throw new Error('只解析到 ' + out.length + ' 筆，檔案格式可能變了，先不覆蓋舊班表。前 3 行：\n' + txt.split('\n').slice(0, 3).join('\n'));
+  if (out.length < 50) throw new Error('只解析到 ' + out.length + ' 筆，檔案格式可能變了，先不覆蓋舊班表。前 3 行：\n' + txt.split('\n').slice(0, 3).join('\n'));
 
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sh = ss.getSheetByName(FLIGHT_SHEET) || ss.insertSheet(FLIGHT_SHEET);
   sh.clear();
-  const data = [['種類','班號','表定時間','往來地點','航廈','星期','起日','迄日']].concat(out);
-  sh.getRange(1, 1, data.length, 8).setNumberFormat('@').setValues(data);
+  const data = [['種類','班號','表定時間','目的地','航廈','星期','起日','迄日','增減日']].concat(out);
+  sh.getRange(1, 1, data.length, 9).setNumberFormat('@').setValues(data);
   sh.setFrozenRows(1);
   const ends = out.map(r => r[7]).filter(Boolean).sort(), starts = out.map(r => r[6]).filter(Boolean).sort();
   PropertiesService.getScriptProperties().setProperties({
@@ -184,27 +184,25 @@ function refreshSchedule() {
   console.log('更新完成：' + out.length + ' 筆，班表涵蓋 ' + starts[0] + ' ~ ' + ends[ends.length - 1]);
 }
 
-// 依官方欄位說明（PA/PD、航空公司、班次、時間、地點…航廈、星期、有效起迄日）用比對方式解析，欄位位置小幅變動也能讀
+// 依實際檔案格式解析（已用 2026 年版檔案驗證）：
+// 班機性質,航空公司代碼,班次,預定時間,增減日,航班目的地,預定時間,航廈別,起飛或抵達的星期,有效起始日期,有效終止日期,備註
+// PA=客機抵達桃園：第 7 欄是抵達桃園時間，增減日 +1 代表抵達日 = 班表日期 +1
+// PD=客機從桃園起飛：第 4 欄是起飛時間
+// 星期為 7 碼，例如 1230500 = 週一二三五
 function parseScheduleRow_(row) {
   const c = row.map(v => String(v || '').trim());
-  const k = c.findIndex(v => /^(PA|PD)$/i.test(v));
-  if (k < 0) return null;
-  const type = c[k].toUpperCase() === 'PA' ? 'A' : 'D';
-  const no = normFlight_(c[k + 1] + c[k + 2]);
+  if (c[0] !== 'PA' && c[0] !== 'PD') return null;
+  const type = c[0] === 'PA' ? 'A' : 'D';
+  const no = normFlight_(c[1] + c[2]);
   if (!/^[A-Z0-9]{2}\d{1,4}[A-Z]?$/.test(no)) return null;
-  const di = c.findIndex(v => /^\d{4}[\/-]\d{1,2}[\/-]\d{1,2}/.test(v));
-  if (di < 0) return null;
-  const head = c.slice(k + 3, di);
-  const times = head.filter(v => /^\d{1,2}:?\d{2}(:\d{2})?$/.test(v)).map(normTime_);
-  let wi = -1; head.forEach((v, i) => { if (/^[0-7]{1,7}$/.test(v)) wi = i; });        // 星期（最後一個 0–7 數字欄）
-  let ti = -1; for (let i = wi - 1; i >= 0; i--) if (/^[12]$/.test(head[i])) { ti = i; break; }  // 航廈在星期前面
-  const place = head.find(v => /[A-Za-z一-鿿]{3,}/.test(v) && !/^\d/.test(v)) || '';
-  const time = type === 'A' ? times[times.length - 1] : times[0];
-  if (!time || wi < 0 || ti < 0) return null;
-  const terminal = head[ti], weekday = head[wi];
-  const dates = c.slice(di).filter(v => /^\d{4}[\/-]\d{1,2}[\/-]\d{1,2}/.test(v)).map(normDate_);
-  return [type, no, time, place, terminal, weekday, dates[0] || '', dates[1] || dates[0] || ''];
+  const time = normTime_(type === 'A' ? c[6] : c[3]);
+  const start = normDate_(c[9]), end = normDate_(c[10]);
+  if (!time || !/^[0-7]{7}$/.test(c[8]) || !start || !end) return null;
+  if (end < addDay_(today_(), -2)) return null;                       // 過期的不存，班表才不會太大
+  const inc = type === 'A' ? (parseInt(c[4], 10) || 0) : 0;
+  return [type, no, time, type === 'D' ? c[5] : '', c[7], c[8], start, end, inc];
 }
+function today_() { return Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd'); }
 
 // 預約頁查詢：GET ?action=flight&no=BR198&date=2026-12-12&type=A|D
 function flightLookup_(p) {
@@ -214,10 +212,14 @@ function flightLookup_(p) {
   const from = props.getProperty('SCHEDULE_FROM'), to = props.getProperty('SCHEDULE_TO');
   if (!from || date < from || date > to) return {ok: true, status: 'unavailable'};   // 班表沒涵蓋這天（例如換季前）
   const rows = schedule_().filter(r => r[0] === type && r[1] === no);
-  const tryDates = type === 'D' ? [date, addDay_(date, 1)] : [date];               // 凌晨班機可能是隔天
+  // 起飛：凌晨班機可能是客人叫車的隔天；抵達：班表日期是出發地日期，+1 班機要往前推一天比對
+  const tryDates = type === 'D' ? [date, addDay_(date, 1)] : [date];
+  const wdOf = d => String(((new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7) + 1);   // 1=週一 … 7=週日
   for (const d of tryDates) {
-    const wd = String(((new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7) + 1);   // 1=週一 … 7=週日
-    const hit = rows.find(r => String(r[5]).indexOf(wd) >= 0 && (!r[6] || d >= r[6]) && (!r[7] || d <= r[7]));
+    const hit = rows.find(r => {
+      const sd = addDay_(d, -(+r[8] || 0));                    // 換算回班表日期
+      return r[5].indexOf(wdOf(sd)) >= 0 && sd >= r[6] && sd <= r[7];
+    });
     if (hit) return {ok: true, status: 'found', date: d, time: hit[2], place: hit[3], terminal: hit[4]};
   }
   return {ok: true, status: 'notfound'};
@@ -228,7 +230,7 @@ function schedule_() {
   if (hit) return JSON.parse(hit);
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(FLIGHT_SHEET);
   if (!sh || sh.getLastRow() < 2) return [];
-  const rows = sh.getRange(2, 1, sh.getLastRow() - 1, 8).getDisplayValues();
+  const rows = sh.getRange(2, 1, sh.getLastRow() - 1, 9).getDisplayValues();
   const s = JSON.stringify(rows);
   if (s.length < 95000) cache.put('sched', s, 21600);
   return rows;

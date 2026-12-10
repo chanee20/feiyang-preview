@@ -218,11 +218,13 @@ const REGIONS = [
   {n:'其他地區（專人報價）', p:null}
 ];
 const AIRPORTS = ['桃園機場 第一航廈','桃園機場 第二航廈','松山機場（專人報價）'];
-// 示範模式用的假班表（非真實資料）；接上後台後改查桃園機場定期航班開放資料
+// 示範模式用：取自桃園機場定期航班開放資料（2026/12 班表）的幾班，示範時不檢查星期
 const DEMO_FLIGHTS = {
-  BR198:{D:{time:'08:50',place:'東京',terminal:'2'}}, CI101:{A:{time:'14:05',place:'東京',terminal:'1'}},
-  JX801:{A:{time:'22:40',place:'澳門',terminal:'1'}}, CI781:{D:{time:'07:25',place:'胡志明市',terminal:'1'}}
+  BR198:{D:{time:'08:50',place:'NRT',terminal:'2'}}, BR112:{D:{time:'06:55',place:'OKA',terminal:'2'}},
+  CI781:{D:{time:'07:25',place:'SGN',terminal:'1'}}, CI101:{A:{time:'17:45',place:'',terminal:'2'}},
+  JX801:{A:{time:'16:50',place:'',terminal:'1'}}
 };
+const CITY = {NRT:'東京成田',HND:'東京羽田',KIX:'大阪關西',NGO:'名古屋',FUK:'福岡',CTS:'札幌',OKA:'沖繩',ICN:'首爾仁川',GMP:'首爾金浦',PUS:'釜山',HKG:'香港',MFM:'澳門',SIN:'新加坡',BKK:'曼谷',SGN:'胡志明市',HAN:'河內',DAD:'峴港',MNL:'馬尼拉',KUL:'吉隆坡',CGK:'雅加達',DPS:'峇里島',LAX:'洛杉磯',SFO:'舊金山',SEA:'西雅圖',JFK:'紐約',YVR:'溫哥華',LHR:'倫敦',CDG:'巴黎',AMS:'阿姆斯特丹',VIE:'維也納',SYD:'雪梨',BNE:'布里斯本',MEL:'墨爾本',PVG:'上海浦東',SHA:'上海虹橋',PEK:'北京',CAN:'廣州',XMN:'廈門'};
 const SERVICES = [
   {id:'pick', n:'機場接機', d:'機場 → 目的地', priced:true, ic:'<path d="M2 20h20"/><path d="M3.5 12.5l2.5-.5 3 3 9.5-2.5c1-.3 1.6-1.3 1.3-2.3-.3-1-1.3-1.6-2.3-1.3L14 10 8 5.5 6 6l3.5 5-3.5 1-2-1.5-1 .5z"/>'},
   {id:'drop', n:'機場送機', d:'出發地 → 機場', priced:true, ic:'<path d="M2 20h20"/><path d="M4 15l2 1 4-1.5L8 9l2-.5 5 4 4.5-1.7c1-.4 2 .1 2.4 1 .3 1-.2 2-1.2 2.3L6.5 18 3 15.5z"/>'},
@@ -320,7 +322,7 @@ async function checkFlight(){
     S.fcheck = 'ok'; S.finfo = r;
     const ap = AIRPORTS[+r.terminal - 1];
     if (ap && $('#airport')) { $('#airport').value = ap; S.f.airport = ap; }
-    let msg = `✓ 查到 ${no}｜第${r.terminal}航廈｜表定 ${r.date !== S.f.date ? r.date.slice(5).replace('-','/') + ' ' : ''}${r.time} ${type === 'A' ? '抵達' : '起飛'}${r.place ? '｜' + r.place : ''}${demo}`;
+    let msg = `✓ 查到 ${no}｜第${r.terminal}航廈｜表定 ${r.date !== S.f.date ? r.date.slice(5).replace('-','/') + ' ' : ''}${r.time} ${type === 'A' ? '抵達' : '起飛'}${r.place ? '｜' + (CITY[r.place] || r.place) : ''}${demo}`;
     if (type === 'A') {
       if (!S.f.time && $('#time')) { $('#time').value = r.time; S.f.time = r.time; }
       else { const a = toMin(S.f.time), b = toMin(r.time); if (a != null && b != null && Math.abs(a - b) > 90) msg += `\n⚠ 你填的抵達時間跟表定差比較多，請再確認`; }
