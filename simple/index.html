@@ -25,10 +25,11 @@ button,input,select,textarea{font:inherit;color:inherit}
 <body>
 
 <style>
-.top{background:var(--card);padding:12px max(5vw,16px);display:flex;align-items:center;gap:12px;flex-wrap:wrap;box-shadow:0 1px 0 var(--line)}
+.top{background:var(--red);color:#fff;padding:12px max(5vw,16px);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .logo{display:flex;align-items:center;gap:10px;line-height:1.25}
-.logo i{font-style:normal;width:40px;height:40px;border-radius:12px;background:var(--red);color:#fff;display:grid;place-items:center;font-weight:900;font-size:20px;flex:none}
-.logo b{font-size:17px;font-weight:700}.logo small{color:var(--mute);font-size:13px;display:block}
+.logo i{font-style:normal;width:40px;height:40px;border-radius:12px;background:#fff;color:var(--red);display:grid;place-items:center;font-weight:900;font-size:20px;flex:none}
+.logo b{font-size:17px;font-weight:700}.logo small{color:rgba(255,255,255,.8);font-size:13px;display:block}
+.top .pill:not(.g){background:rgba(255,255,255,.18);color:#fff}
 .top .r{margin-inline-start:auto;display:flex;gap:8px;flex-wrap:wrap}
 .pill{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 16px;border-radius:99px;background:var(--fill);color:var(--ink);font-weight:500;text-decoration:none;font-size:15px;white-space:nowrap}
 .pill.g{background:#06c755;color:#fff}
