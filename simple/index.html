@@ -93,6 +93,8 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--ink);outline-offset
 .btn.ghost{background:var(--fill);color:var(--ink);box-shadow:none}
 .btn[disabled]{opacity:.5;cursor:not-allowed}
 .err{color:var(--red);font-size:14px;margin-top:10px;min-height:1em}
+.fc{font-size:13px;margin-top:6px;color:var(--mute);line-height:1.5}.fc:empty{display:none}
+.fc.ok{color:var(--ok)}.fc.warn{color:#b26a00}
 .hp{position:absolute;left:-9999px}
 @media(max-width:860px){.wrap{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.svc{grid-template-columns:repeat(2,minmax(0,1fr))}.cars{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.cars button{padding:8px 8px 10px}.cars button span{font-size:12px}.carbox{height:60px}.grid{grid-template-columns:minmax(0,1fr)}.steps li:not(.on) span{display:none}.steps li:not(.on){padding-right:6px}.logo small{display:none}.top .pill:not(.g){display:none}}
@@ -216,6 +218,11 @@ const REGIONS = [
   {n:'其他地區（專人報價）', p:null}
 ];
 const AIRPORTS = ['桃園機場 第一航廈','桃園機場 第二航廈','松山機場（專人報價）'];
+// 示範模式用的假班表（非真實資料）；接上後台後改查桃園機場定期航班開放資料
+const DEMO_FLIGHTS = {
+  BR198:{D:{time:'08:50',place:'東京',terminal:'2'}}, CI101:{A:{time:'14:05',place:'東京',terminal:'1'}},
+  JX801:{A:{time:'22:40',place:'澳門',terminal:'1'}}, CI781:{D:{time:'07:25',place:'胡志明市',terminal:'1'}}
+};
 const SERVICES = [
   {id:'pick', n:'機場接機', d:'機場 → 目的地', priced:true, ic:'<path d="M2 20h20"/><path d="M3.5 12.5l2.5-.5 3 3 9.5-2.5c1-.3 1.6-1.3 1.3-2.3-.3-1-1.3-1.6-2.3-1.3L14 10 8 5.5 6 6l3.5 5-3.5 1-2-1.5-1 .5z"/>'},
   {id:'drop', n:'機場送機', d:'出發地 → 機場', priced:true, ic:'<path d="M2 20h20"/><path d="M4 15l2 1 4-1.5L8 9l2-.5 5 4 4.5-1.7c1-.4 2 .1 2.4 1 .3 1-.2 2-1.2 2.3L6.5 18 3 15.5z"/>'},
@@ -267,6 +274,8 @@ function buildTrip(){
     if (s === 'tour') h += fld('hours','包車時數',`<select id="hours" name="hours"><option>4 小時</option><option>8 小時</option><option>10 小時</option><option>多日（備註說明）</option></select>`);
   }
   $('#tripFields').innerHTML = h;
+  S.fcheck = ''; S.finfo = null;
+  const fl = $('#flight'); if (fl) fl.insertAdjacentHTML('afterend', '<div class="fc" id="fc" aria-live="polite"></div>');
   $('#s2t').textContent = '2. ' + SERVICES.find(x=>x.id===s).n + '資料';
   buildCars(); buildAddons(); render();
 }
@@ -286,7 +295,43 @@ $('#addons').addEventListener('click', e => {
   b.parentElement.querySelector('output').textContent = S.add[a.id]; render();
 });
 $('#addons').addEventListener('change', e => { if (e.target.dataset.a) { S.add[e.target.dataset.a] = e.target.checked ? 1 : 0; render(); } });
-$('#f').addEventListener('input', e => { if (e.target.name) { S.f[e.target.name] = e.target.value; render(); } });
+let fqT, FQ = 0;
+$('#f').addEventListener('input', e => {
+  if (!e.target.name) return;
+  S.f[e.target.name] = e.target.value; render();
+  if (['flight','date','airport'].includes(e.target.name) && $('#fc')) { clearTimeout(fqT); fqT = setTimeout(checkFlight, 600); }
+});
+const normFlight = v => String(v || '').toUpperCase().replace(/[\s-]+/g, '').replace(/^([A-Z0-9]{2})0+(?=\d)/, '$1');
+const toMin = t => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; };
+async function checkFlight(){
+  const fc = $('#fc'); if (!fc) return;
+  const no = normFlight(S.f.flight), type = S.svc === 'pick' ? 'A' : 'D';
+  S.fcheck = ''; S.finfo = null; fc.className = 'fc'; fc.textContent = '';
+  if (!/^[A-Z0-9]{2}\d{1,4}[A-Z]?$/.test(no) || !S.f.date || /松山/.test(S.f.airport || '')) return render();
+  fc.textContent = '查詢航班中…';
+  const seq = ++FQ; let r;
+  try {
+    if (CONFIG.gasUrl) r = await (await fetch(`${CONFIG.gasUrl}?action=flight&no=${encodeURIComponent(no)}&date=${S.f.date}&type=${type}`)).json();
+    else { const d = DEMO_FLIGHTS[no] && DEMO_FLIGHTS[no][type]; r = d ? {status:'found', ...d, date:S.f.date, demo:true} : {status:'notfound', demo:true}; }
+  } catch (err) { r = {status:'unavailable'}; }
+  if (seq !== FQ) return;
+  const demo = r.demo ? '（示範資料）' : '';
+  if (r.status === 'found') {
+    S.fcheck = 'ok'; S.finfo = r;
+    const ap = AIRPORTS[+r.terminal - 1];
+    if (ap && $('#airport')) { $('#airport').value = ap; S.f.airport = ap; }
+    let msg = `✓ 查到 ${no}｜第${r.terminal}航廈｜表定 ${r.date !== S.f.date ? r.date.slice(5).replace('-','/') + ' ' : ''}${r.time} ${type === 'A' ? '抵達' : '起飛'}${r.place ? '｜' + r.place : ''}${demo}`;
+    if (type === 'A') {
+      if (!S.f.time && $('#time')) { $('#time').value = r.time; S.f.time = r.time; }
+      else { const a = toMin(S.f.time), b = toMin(r.time); if (a != null && b != null && Math.abs(a - b) > 90) msg += `\n⚠ 你填的抵達時間跟表定差比較多，請再確認`; }
+    }
+    fc.className = 'fc ok'; fc.style.whiteSpace = 'pre-line'; fc.textContent = msg;
+  } else if (r.status === 'notfound') {
+    S.fcheck = 'notfound';
+    fc.className = 'fc warn'; fc.textContent = `⚠ ${S.f.date.slice(5).replace('-','/')} 查不到 ${no} 的${type === 'A' ? '抵達' : '起飛'}班表。請確認班號和日期；包機或共掛班號可能查不到，仍可送出。${demo}`;
+  } else { fc.textContent = ''; }
+  render();
+}
 
 function calc(){
   const svc = SERVICES.find(x=>x.id===S.svc); if (!svc) return null;
@@ -340,7 +385,7 @@ function orderText(id){
   const svc = SERVICES.find(x=>x.id===S.svc), f = S.f, car = CARS.find(x=>x.id===S.car), c = calc();
   const add = ADDONS.filter(a => S.add[a.id]).map(a => a.n + (a.type==='qty' ? '×' + S.add[a.id] : '')).join('、') || '無';
   const L = [`【飛揚新訂單】${id}`, `服務：${svc.n}`, `時間：${f.date} ${f.time}`];
-  if (f.airport) L.push(`機場：${f.airport}`); if (f.flight) L.push(`航班：${f.flight}`); if (f.dir) L.push(`方向：${f.dir}`);
+  if (f.airport) L.push(`機場：${f.airport}`); if (f.flight) L.push(`航班：${normFlight(f.flight)}${S.fcheck === 'ok' ? '（✓已核對班表）' : S.fcheck === 'notfound' ? '（⚠班表查無，請確認）' : ''}`); if (f.dir) L.push(`方向：${f.dir}`);
   if (REGIONS[f.region]) L.push(`地區：${REGIONS[f.region].n}`);
   L.push(`地址：${f.addr}`); if (f.dest) L.push(`目的地：${f.dest}`); if (f.hours) L.push(`時數：${f.hours}`);
   L.push(`車型：${car.n}｜${f.pax}人｜行李${f.bags}件`, `加購：${add}`, `試算：${c.quote ? '專人報價' : money(c.total)}`, `姓名：${f.name}`, `電話：${f.phone}`);
@@ -368,7 +413,7 @@ $('#next').addEventListener('click', async () => {
   if (CONFIG.gasUrl) {
     try {
       await fetch(CONFIG.gasUrl, {method:'POST', mode:'no-cors', headers:{'Content-Type':'text/plain;charset=utf-8'},
-        body: JSON.stringify({oid:S.oid, service:SERVICES.find(x=>x.id===S.svc).n, ...S.f, region: REGIONS[S.f.region]?.n || '', car: CARS.find(x=>x.id===S.car).n, addons: S.add, estimate: c.quote ? '專人報價' : c.total, text})});
+        body: JSON.stringify({oid:S.oid, service:SERVICES.find(x=>x.id===S.svc).n, ...S.f, region: REGIONS[S.f.region]?.n || '', car: CARS.find(x=>x.id===S.car).n, addons: S.add, estimate: c.quote ? '專人報價' : c.total, flight: normFlight(S.f.flight), flightCheck: S.fcheck === 'ok' ? '已核對' : S.fcheck === 'notfound' ? '查無' : '', text})});
       sent = true;
     } catch (e) { sent = false; }
   }

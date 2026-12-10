@@ -76,6 +76,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .route i.e{background:var(--ink)}
 .meta{display:flex;flex-wrap:wrap;gap:6px}
 .meta span{font-size:13px;background:var(--fill);border-radius:99px;padding:3px 10px;white-space:nowrap}
+.meta .fw{background:#fff3dc;color:#9a5b00}.meta .fok{color:var(--ok)}
 .acts{display:flex;gap:8px;flex-wrap:wrap}
 .acts a,.acts button{flex:1;min-height:44px;border-radius:99px;border:0;background:var(--fill);text-decoration:none;display:grid;place-items:center;cursor:pointer;font-size:14px;font-weight:500;white-space:nowrap;padding:0 12px}
 .acts .pri{background:var(--red);color:#fff}
@@ -132,12 +133,12 @@ let ORDERS = [];
 function demoData(){
   const t = addDays(0), m = addDays(1), y = addDays(-1), d2 = addDays(2);
   return [
-    {oid:'FY'+t.slice(5).replace('-','')+'-A7K2', service:'機場送機', date:t, time:'05:30', airport:'桃園機場 第二航廈', flight:'BR198', region:'台北市', addr:'大安區復興南路一段 100 號', car:'休旅車', pax:3, bags:3, addons:'安全座椅', estimate:1500, name:'王小姐', phone:'0912-345-678', lineid:'wang123', note:'有一台嬰兒車', status:'待確認', driver:'', price:''},
-    {oid:'FY'+t.slice(5).replace('-','')+'-Q9M1', service:'機場接機', date:t, time:'14:20', airport:'桃園機場 第一航廈', flight:'CI101', region:'新北：林口／新莊／泰山／五股', addr:'林口區文化三路一段 200 號', car:'轎車', pax:2, bags:2, addons:'舉牌', estimate:1100, name:'陳先生', phone:'0922-111-222', lineid:'', note:'', status:'已派車', driver:'阿明 ABC-1234', price:1100},
+    {oid:'FY'+t.slice(5).replace('-','')+'-A7K2', service:'機場送機', date:t, time:'05:30', airport:'桃園機場 第二航廈', flight:'BR198', flightCheck:'已核對', region:'台北市', addr:'大安區復興南路一段 100 號', car:'休旅車', pax:3, bags:3, addons:'安全座椅', estimate:1500, name:'王小姐', phone:'0912-345-678', lineid:'wang123', note:'有一台嬰兒車', status:'待確認', driver:'', price:''},
+    {oid:'FY'+t.slice(5).replace('-','')+'-Q9M1', service:'機場接機', date:t, time:'14:20', airport:'桃園機場 第一航廈', flight:'CI101', flightCheck:'查無', region:'新北：林口／新莊／泰山／五股', addr:'林口區文化三路一段 200 號', car:'轎車', pax:2, bags:2, addons:'舉牌', estimate:1100, name:'陳先生', phone:'0922-111-222', lineid:'', note:'', status:'已派車', driver:'阿明 ABC-1234', price:1100},
     {oid:'FY'+m.slice(5).replace('-','')+'-ZP3D', service:'高鐵接送', date:m, time:'08:10', dir:'前往高鐵桃園站', region:'桃園：中壢／平鎮／八德', addr:'中壢區中華路二段 50 號', car:'轎車', pax:1, bags:1, addons:'', estimate:800, name:'林小姐', phone:'0933-222-333', lineid:'', note:'', status:'待確認', driver:'', price:''},
     {oid:'FY'+m.slice(5).replace('-','')+'-H2X8', service:'包車旅遊', date:m, time:'09:00', addr:'桃園區中正路 1 號', dest:'九份、十分老街', hours:'8 小時', car:'7–9 人座', pax:7, bags:0, addons:'', estimate:'專人報價', name:'張家', phone:'0955-666-777', lineid:'chang7', note:'有長輩，車速慢一點', status:'待確認', driver:'', price:''},
     {oid:'FY'+d2.slice(5).replace('-','')+'-R5T0', service:'就醫回診', date:d2, time:'10:30', addr:'大園區中正東路 300 號', dest:'林口長庚，需要回程', car:'轎車', pax:2, bags:0, addons:'', estimate:'專人報價', name:'李伯伯', phone:'0966-888-999', lineid:'', note:'輪椅可折疊', status:'已派車', driver:'Eric 本人', price:900},
-    {oid:'FY'+y.slice(5).replace('-','')+'-K1L4', service:'機場接機', date:y, time:'22:40', airport:'桃園機場 第二航廈', flight:'JX801', region:'桃園：桃園區／龜山', addr:'龜山區文化一路 10 號', car:'休旅車', pax:4, bags:4, addons:'', estimate:1000, name:'黃先生', phone:'0977-000-111', lineid:'', note:'', status:'已完成', driver:'阿明 ABC-1234', price:1000}
+    {oid:'FY'+y.slice(5).replace('-','')+'-K1L4', service:'機場接機', date:y, time:'22:40', airport:'桃園機場 第二航廈', flight:'JX801', flightCheck:'已核對', region:'桃園：桃園區／龜山', addr:'龜山區文化一路 10 號', car:'休旅車', pax:4, bags:4, addons:'', estimate:1000, name:'黃先生', phone:'0977-000-111', lineid:'', note:'', status:'已完成', driver:'阿明 ABC-1234', price:1000}
   ];
 }
 
@@ -198,13 +199,13 @@ function card(o){
   const to = toAir ? o.airport : (o.service === '機場接機' ? `${o.region||''} ${o.addr||''}` : (o.service === '高鐵接送' ? (o.dir === '從高鐵桃園站出發' ? o.addr : '高鐵桃園站') : o.dest));
   const tel = String(o.phone).replace(/\D/g,'');
   const open = V.open === o.oid;
-  const det = [['訂單編號',o.oid],['航班',o.flight],['時數',o.hours],['加購',o.addons],['LINE ID',o.lineid],['備註',o.note],['系統試算',money(o.estimate)]].filter(x => x[1]);
+  const det = [['訂單編號',o.oid],['航班',o.flight ? o.flight + (o.flightCheck ? '（' + o.flightCheck + '）' : '') : ''],['時數',o.hours],['加購',o.addons],['LINE ID',o.lineid],['備註',o.note],['系統試算',money(o.estimate)]].filter(x => x[1]);
   return `<article class="o" data-oid="${esc(o.oid)}">
     <div class="oh"><div class="when"><b>${esc(o.time)}</b><small>${d.getMonth()+1}/${d.getDate()}（${WD[d.getDay()]}）</small></div>
       <div class="t"><b>${esc(o.name)}・${esc(o.service)}</b><div>${esc(o.car)}｜${esc(o.pax)} 人｜行李 ${esc(o.bags)}${isAir && o.flight ? '｜' + esc(o.flight) : ''}</div></div>
       <span class="st s${si}">${esc(o.status)}</span></div>
     <div class="route"><i></i><div>${esc(from)}</div><i class="e"></i><div>${esc(to)}</div></div>
-    <div class="meta">${o.driver ? `<span>司機 ${esc(o.driver)}</span>` : ''}<span>${o.price ? '確認 ' + esc(money(o.price)) : '試算 ' + esc(money(o.estimate))}</span>${o.note ? '<span>有備註</span>' : ''}</div>
+    <div class="meta">${o.flight && o.flightCheck === '查無' ? '<span class="fw">⚠ 航班查無，請確認</span>' : ''}${o.flight && o.flightCheck === '已核對' ? '<span class="fok">✓ 航班已核對</span>' : ''}${o.driver ? `<span>司機 ${esc(o.driver)}</span>` : ''}<span>${o.price ? '確認 ' + esc(money(o.price)) : '試算 ' + esc(money(o.estimate))}</span>${o.note ? '<span>有備註</span>' : ''}</div>
     <div class="acts"><a href="tel:${esc(tel)}">☎ 打給客人</a>${si === 0 ? `<button type="button" class="pri" data-act="confirm">確認派車</button>` : ''}<button type="button" data-act="toggle">${open ? '收合' : '詳細 / 編輯'}</button></div>
     <div class="more" ${open ? '' : 'hidden'}>
       <dl>${det.map(x => `<dt>${esc(x[0])}</dt><dd>${esc(x[1])}</dd>`).join('')}</dl>

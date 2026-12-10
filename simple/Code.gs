@@ -24,21 +24,29 @@
  * D. 老闆後台（admin.html）
  *  10. 指令碼屬性再新增：ADMIN_KEY = 老闆自訂的管理密碼（例：6 位數字）
  *  11. admin.html 的 CONFIG.gasUrl 貼同一個網址，老闆用密碼登入
- *  12. 之後改程式碼要重新部署：部署 → 管理部署作業 → 編輯 → 版本選「新版本」
+ * E. 航班檢查（桃園機場定期航班開放資料）
+ *  12. 到 data.gov.tw/dataset/7869「桃園國際機場定期航班」→ 資料資源下載網址的 CSV 按右鍵「複製連結」
+ *      貼到下面的 SCHEDULE_URL
+ *  13. 編輯器上方選 refreshSchedule → 執行，試算表會多一個「航班表」分頁；執行紀錄會顯示筆數
+ *  14. 再執行一次 setupFlightTrigger → 之後每天凌晨 4 點自動更新班表
+ *  15. 之後改程式碼要重新部署：部署 → 管理部署作業 → 編輯 → 版本選「新版本」
  * ─────────────────────────────────────────────────────
  */
 
 const SHEET = '訂單';
+const SCHEDULE_URL = '';          // ← 桃園機場定期航班 CSV 網址（步驟 12）
+const FLIGHT_SHEET = '航班表';
 const HEADERS = ['建立時間','訂單編號','服務','日期','時間','機場','航班','方向','地區','地址','目的地','時數',
-                 '車型','人數','行李','加購','試算','姓名','電話','LINE ID','備註','狀態','司機','確認金額'];
+                 '車型','人數','行李','加購','試算','姓名','電話','LINE ID','備註','狀態','司機','確認金額','航班驗證'];
 // 後台用的欄位名稱（順序要跟 HEADERS 一樣）
 const KEYS = ['created','oid','service','date','time','airport','flight','dir','region','addr','dest','hours',
-              'car','pax','bags','addons','estimate','name','phone','lineid','note','status','driver','price'];
+              'car','pax','bags','addons','estimate','name','phone','lineid','note','status','driver','price','flightCheck'];
 const EDITABLE = {status:'狀態', driver:'司機', price:'確認金額'};
 
 /* 老闆後台讀訂單：GET ?action=list&key=密碼 */
 function doGet(e) {
   const p = e.parameter || {};
+  if (p.action === 'flight') return json(flightLookup_(p));
   if (p.action !== 'list') return json({ok:true, msg:'飛揚預約後台運作中'});
   if (!checkKey_(p.key)) return json({ok:false, error:'unauthorized'});
   const sh = sheet_(), rows = sh.getDataRange().getValues().slice(1);
@@ -92,7 +100,7 @@ function doPost(e) {
     sh.getRange(sh.getLastRow() + 1, 4, 1, 2).setNumberFormat('@'); // 日期、時間存成文字，避免時區跑掉
     sh.appendRow([new Date(), body.oid, body.service, body.date, body.time, body.airport||'', body.flight||'',
       body.dir||'', body.region||'', body.addr||'', body.dest||'', body.hours||'', body.car, body.pax, body.bags,
-      addonText_(body.addons), body.estimate, body.name, "'" + body.phone, body.lineid||'', body.note||'', '待確認', '', '']);
+      addonText_(body.addons), body.estimate, body.name, "'" + body.phone, body.lineid||'', body.note||'', '待確認', '', '', body.flightCheck||'']);
   } finally { lock.releaseLock(); }
 
   push_(String(body.text || ('新訂單 ' + body.oid)).slice(0, 4900) + '\n\n👉 確認後請回電客人');
@@ -148,3 +156,92 @@ function json(o) { return ContentService.createTextOutput(JSON.stringify(o)).set
 
 /* 在編輯器裡手動執行，確認推播設定 OK */
 function testPush() { push_('測試推播 🚗 飛揚接送預約系統'); }
+
+/* ================= 航班檢查 ================= */
+
+// 下載桃園機場定期航班，整理成「航班表」分頁：種類(A/D)、班號、表定時間、往來地點、航廈、星期、起日、迄日
+function refreshSchedule() {
+  if (!SCHEDULE_URL) throw new Error('請先在程式碼上方填 SCHEDULE_URL');
+  const res = UrlFetchApp.fetch(SCHEDULE_URL, {muteHttpExceptions: true, followRedirects: true});
+  if (res.getResponseCode() !== 200) throw new Error('下載失敗：HTTP ' + res.getResponseCode());
+  let txt = res.getContentText('UTF-8');
+  if (txt.indexOf('�') >= 0) txt = res.getContentText('Big5');
+  const out = [];
+  Utilities.parseCsv(txt).forEach(row => { const r = parseScheduleRow_(row); if (r) out.push(r); });
+  if (out.length < 100) throw new Error('只解析到 ' + out.length + ' 筆，檔案格式可能變了，先不覆蓋舊班表。前 3 行：\n' + txt.split('\n').slice(0, 3).join('\n'));
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = ss.getSheetByName(FLIGHT_SHEET) || ss.insertSheet(FLIGHT_SHEET);
+  sh.clear();
+  const data = [['種類','班號','表定時間','往來地點','航廈','星期','起日','迄日']].concat(out);
+  sh.getRange(1, 1, data.length, 8).setNumberFormat('@').setValues(data);
+  sh.setFrozenRows(1);
+  const ends = out.map(r => r[7]).filter(Boolean).sort(), starts = out.map(r => r[6]).filter(Boolean).sort();
+  PropertiesService.getScriptProperties().setProperties({
+    SCHEDULE_FROM: starts[0] || '', SCHEDULE_TO: ends[ends.length - 1] || '', SCHEDULE_UPDATED: new Date().toISOString()
+  });
+  CacheService.getScriptCache().remove('sched');
+  console.log('更新完成：' + out.length + ' 筆，班表涵蓋 ' + starts[0] + ' ~ ' + ends[ends.length - 1]);
+}
+
+// 依官方欄位說明（PA/PD、航空公司、班次、時間、地點…航廈、星期、有效起迄日）用比對方式解析，欄位位置小幅變動也能讀
+function parseScheduleRow_(row) {
+  const c = row.map(v => String(v || '').trim());
+  const k = c.findIndex(v => /^(PA|PD)$/i.test(v));
+  if (k < 0) return null;
+  const type = c[k].toUpperCase() === 'PA' ? 'A' : 'D';
+  const no = normFlight_(c[k + 1] + c[k + 2]);
+  if (!/^[A-Z0-9]{2}\d{1,4}[A-Z]?$/.test(no)) return null;
+  const di = c.findIndex(v => /^\d{4}[\/-]\d{1,2}[\/-]\d{1,2}/.test(v));
+  if (di < 0) return null;
+  const head = c.slice(k + 3, di);
+  const times = head.filter(v => /^\d{1,2}:?\d{2}(:\d{2})?$/.test(v)).map(normTime_);
+  let wi = -1; head.forEach((v, i) => { if (/^[0-7]{1,7}$/.test(v)) wi = i; });        // 星期（最後一個 0–7 數字欄）
+  let ti = -1; for (let i = wi - 1; i >= 0; i--) if (/^[12]$/.test(head[i])) { ti = i; break; }  // 航廈在星期前面
+  const place = head.find(v => /[A-Za-z一-鿿]{3,}/.test(v) && !/^\d/.test(v)) || '';
+  const time = type === 'A' ? times[times.length - 1] : times[0];
+  if (!time || wi < 0 || ti < 0) return null;
+  const terminal = head[ti], weekday = head[wi];
+  const dates = c.slice(di).filter(v => /^\d{4}[\/-]\d{1,2}[\/-]\d{1,2}/.test(v)).map(normDate_);
+  return [type, no, time, place, terminal, weekday, dates[0] || '', dates[1] || dates[0] || ''];
+}
+
+// 預約頁查詢：GET ?action=flight&no=BR198&date=2026-12-12&type=A|D
+function flightLookup_(p) {
+  const no = normFlight_(p.no), type = p.type === 'A' ? 'A' : 'D', date = String(p.date || '');
+  if (!no || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return {ok: true, status: 'unavailable'};
+  const props = PropertiesService.getScriptProperties();
+  const from = props.getProperty('SCHEDULE_FROM'), to = props.getProperty('SCHEDULE_TO');
+  if (!from || date < from || date > to) return {ok: true, status: 'unavailable'};   // 班表沒涵蓋這天（例如換季前）
+  const rows = schedule_().filter(r => r[0] === type && r[1] === no);
+  const tryDates = type === 'D' ? [date, addDay_(date, 1)] : [date];               // 凌晨班機可能是隔天
+  for (const d of tryDates) {
+    const wd = String(((new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7) + 1);   // 1=週一 … 7=週日
+    const hit = rows.find(r => String(r[5]).indexOf(wd) >= 0 && (!r[6] || d >= r[6]) && (!r[7] || d <= r[7]));
+    if (hit) return {ok: true, status: 'found', date: d, time: hit[2], place: hit[3], terminal: hit[4]};
+  }
+  return {ok: true, status: 'notfound'};
+}
+function schedule_() {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get('sched');
+  if (hit) return JSON.parse(hit);
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(FLIGHT_SHEET);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const rows = sh.getRange(2, 1, sh.getLastRow() - 1, 8).getDisplayValues();
+  const s = JSON.stringify(rows);
+  if (s.length < 95000) cache.put('sched', s, 21600);
+  return rows;
+}
+function setupFlightTrigger() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'refreshSchedule').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('refreshSchedule').timeBased().everyDays(1).atHour(4).create();
+  console.log('已設定每天凌晨 4 點更新班表');
+}
+function normFlight_(v) { return String(v || '').toUpperCase().replace(/[\s-]+/g, '').replace(/^([A-Z0-9]{2})0+(?=\d)/, '$1'); }
+function normTime_(v) { const m = /^(\d{1,2}):?(\d{2})/.exec(String(v).trim()); return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : ''; }
+function normDate_(v) { const m = /^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})/.exec(v); return m ? m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2) : ''; }
+function addDay_(d, n) { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
+
+/* 在編輯器手動執行：測試一筆查詢 */
+function testLookup() { console.log(JSON.stringify(flightLookup_({no: 'BR198', date: Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd'), type: 'D'}))); }
