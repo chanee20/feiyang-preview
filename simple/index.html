@@ -71,7 +71,13 @@ textarea{min-height:88px;resize:vertical}
 input:focus,select:focus,textarea:focus{outline:0;border-color:var(--ink);background:var(--card)}
 button:focus-visible,a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .cars{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.cars button{text-align:start;padding:14px 16px}
+.cars button{text-align:start;padding:12px 14px 14px}
+.carbox{background:var(--fill);border-radius:14px;height:84px;display:grid;place-items:center;margin-bottom:10px;overflow:hidden}
+.carimg{width:min(150px,86%);height:auto;transition:transform .2s}
+.cars button[aria-pressed=true] .carimg{transform:translateX(4px)}
+.cb{fill:light-dark(#fff,#3a3c42);stroke:light-dark(#c9ccd2,#55575e);stroke-width:1.2;stroke-linejoin:round}
+.cw{fill:light-dark(#aeb6c3,#6b7380)}.ct{fill:light-dark(#2a2c31,#0e0f11)}.ch{fill:light-dark(#c9ccd2,#8a8d94)}
+.cs{fill:light-dark(rgba(20,24,40,.10),rgba(0,0,0,.45))}.cl{fill:light-dark(#f1d27a,#d9b95a)}
 .cars button b{display:block;font-weight:700}.cars button span{font-size:13px;color:var(--mute)}
 .addon{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-top:1px solid var(--line)}
 .addon:first-child{border-top:0}
@@ -88,7 +94,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--ink);outline-offset
 .err{color:var(--red);font-size:14px;margin-top:10px;min-height:1em}
 .hp{position:absolute;left:-9999px}
 @media(max-width:860px){.wrap{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:600px){.svc{grid-template-columns:repeat(2,minmax(0,1fr))}.cars{grid-template-columns:minmax(0,1fr)}.grid{grid-template-columns:minmax(0,1fr)}.steps li:not(.on) span{display:none}.steps li:not(.on){padding-right:6px}.logo small{display:none}.top .pill:not(.g){display:none}}
+@media(max-width:600px){.svc{grid-template-columns:repeat(2,minmax(0,1fr))}.cars{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.cars button{padding:8px 8px 10px}.cars button span{font-size:12px}.carbox{height:60px}.grid{grid-template-columns:minmax(0,1fr)}.steps li:not(.on) span{display:none}.steps li:not(.on){padding-right:6px}.logo small{display:none}.top .pill:not(.g){display:none}}
 </style>
 <main class="wrap">
 <section>
@@ -183,10 +189,17 @@ const CONFIG = {
 };
 // 車型：價格欄位順序對應 REGIONS 的 p 陣列
 const CARS = [
-  {id:'sedan', n:'轎車', d:'1–4 人・2 件行李', max:4, bags:2},
-  {id:'suv',   n:'休旅車', d:'1–5 人・3 件行李', max:5, bags:3},
-  {id:'van',   n:'7–9 人座', d:'1–9 人・7 件行李', max:9, bags:7}
+  {id:'sedan', n:'轎車', d:'1–4 人・2 件行李', max:4, bags:2,
+   body:'M6 40V33Q6 28 12 27L32 25 45 15Q48 13 52 13H74Q79 13 83 16L94 25 108 27Q114 28 114 34V40Z',
+   win:'M37 25 47 17Q49 16 52 16H62V25ZM65 16H73Q77 16 80 19L87 25H65Z', w:[30,92], r:8},
+  {id:'suv',   n:'休旅車', d:'1–5 人・3 件行李', max:5, bags:3,
+   body:'M6 40V30Q6 25 12 24L28 23 38 12Q40 10 44 10H100Q106 10 108 15L113 26Q114 28 114 32V40Z',
+   win:'M33 23 41 14Q42 13 45 13H64V23ZM67 13H86V23H67ZM89 13H100Q103 13 104 16L107 23H89Z', w:[30,92], r:9},
+  {id:'van',   n:'7–9 人座', d:'1–9 人・7 件行李', max:9, bags:7,
+   body:'M6 40V28Q6 22 12 20L22 16 28 8Q30 6 34 6H106Q112 6 113 12L114 34V40Z',
+   win:'M26 18 31 10Q32 9 35 9H52V18ZM55 9H74V18H55ZM77 9H96V18H77ZM99 9H107Q110 9 110 12V18H99Z', w:[28,94], r:8}
 ];
+const carSvg = c => `<svg class="carimg" viewBox="0 0 120 56" aria-hidden="true"><ellipse cx="60" cy="50" rx="54" ry="3" class="cs"/><path d="${c.body}" class="cb"/><path d="${c.win}" class="cw"/><rect x="111" y="30" width="3" height="5" rx="1" fill="#d6323a"/><rect x="6" y="31" width="4" height="3" rx="1" class="cl"/>${c.w.map(x => `<circle cx="${x}" cy="41" r="${c.r}" class="ct"/><circle cx="${x}" cy="41" r="${c.r*.42}" class="ch"/>`).join('')}</svg>`;
 // ⚠ 示意價格，需換成老闆正式價目（轎車, 休旅, 9人座）；null = 專人報價
 const REGIONS = [
   {n:'桃園：大園／蘆竹', p:[500,600,900]},
@@ -257,7 +270,7 @@ function buildTrip(){
   buildCars(); buildAddons(); render();
 }
 function buildCars(){
-  $('#cars').innerHTML = CARS.map(c => `<button type="button" data-id="${c.id}" aria-pressed="${c.id===S.car}"><b>${c.n}</b><span>${c.d}</span></button>`).join('');
+  $('#cars').innerHTML = CARS.map(c => `<button type="button" data-id="${c.id}" aria-pressed="${c.id===S.car}"><div class="carbox">${carSvg(c)}</div><b>${c.n}</b><span>${c.d}</span></button>`).join('');
   const c = CARS.find(x=>x.id===S.car);
   const keep = (sel, n, unit, start) => { const v = $(sel).value; $(sel).innerHTML = `<option value="">請選擇</option>` + Array.from({length:n-start+1},(_,i)=>`<option value="${i+start}">${i+start} ${unit}</option>`).join(''); if (v && +v <= n) $(sel).value = v; };
   keep('#pax', c.max, '人', 1); keep('#bags', c.bags, '件', 0);
